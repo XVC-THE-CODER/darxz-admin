@@ -1,5 +1,5 @@
 local STAGE_TOKEN = "5dc547f9dbce798c9d1005f02e6052bf"
-local MAIN_URL = "https://domain-kamu.vercel.app/main"
+local MAIN_URL = "https://darxz-script.vercel.app/main"
 
 local function normalize(text)
     return string.lower(string.gsub(tostring(text), "[^%w]", ""))
