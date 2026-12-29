@@ -1,7 +1,7 @@
 import { next, rewrite } from "@vercel/functions";
 
-const INTERNAL = "1358a31a9ec55fb9bb313b5d0f75b06f";
-const STAGE_TOKEN = "050fff3b8deadcf1ce2709317ae7ece4";
+const INTERNAL = "66739d8925178b852ddc3035e2f99069";
+const STAGE_TOKEN = "d21393bf4fbe9a0685fd049397ae3481";
 
 function notFound() {
   return new Response("Not found", {
