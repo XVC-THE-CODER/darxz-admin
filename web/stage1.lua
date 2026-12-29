@@ -1,5 +1,15 @@
-local STAGE_TOKEN = "5dc547f9dbce798c9d1005f02e6052bf"
-local MAIN_URL = "https://darxz-script.vercel.app/main"
+local function decodeBytes(bytes, key)
+    local chars = {}
+
+    for index, byte in ipairs(bytes) do
+        chars[index] = string.char((byte - key) % 256)
+    end
+
+    return table.concat(chars)
+end
+
+local STAGE_TOKEN = decodeBytes({ 121, 126, 121, 175, 175, 175, 124, 171, 129, 173, 174, 170, 173, 172, 175, 122, 172, 174, 123, 128, 121, 130, 124, 122, 128, 170, 174, 128, 174, 172, 174, 125 }, 73)
+local MAIN_URL = decodeBytes({ 145, 157, 157, 153, 156, 99, 88, 88, 141, 138, 155, 161, 163, 86, 156, 140, 155, 146, 153, 157, 87, 159, 142, 155, 140, 142, 149, 87, 138, 153, 153, 88, 150, 138, 146, 151 }, 41)
 
 local function normalize(text)
     return string.lower(string.gsub(tostring(text), "[^%w]", ""))
@@ -16,11 +26,45 @@ local function isBlockedName(name)
         "script" .. "dumper",
         "source" .. "dumper",
         "dark" .. "dex",
-        "dex" .. "explorer"
+        "dex" .. "explorer",
+        "save" .. "instance",
+        "decompile" .. "gui"
     }
 
     for _, blockedName in ipairs(names) do
         if string.find(normalized, blockedName, 1, true) then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function scanGui(root, depth, state)
+    if depth > 4 or state.count > 600 then
+        return false
+    end
+
+    local success, children = pcall(function()
+        return root:GetChildren()
+    end)
+
+    if not success or not children then
+        return false
+    end
+
+    for _, child in ipairs(children) do
+        state.count = state.count + 1
+
+        if state.count > 600 then
+            return false
+        end
+
+        if isBlockedName(child.Name) then
+            return true
+        end
+
+        if scanGui(child, depth + 1, state) then
             return true
         end
     end
@@ -38,25 +82,51 @@ local function checkGui()
         end
     end
 
-    local success, coreGui = pcall(function()
+    local coreSuccess, coreGui = pcall(function()
         return game:GetService("CoreGui")
     end)
 
-    if success and coreGui then
+    if coreSuccess and coreGui then
         table.insert(roots, coreGui)
     end
 
-    for _, root in ipairs(roots) do
-        local childrenSuccess, children = pcall(function()
-            return root:GetChildren()
-        end)
+    local playerSuccess, playerGui = pcall(function()
+        local players = game:GetService("Players")
+        local player = players and players.LocalPlayer
+        return player and player:FindFirstChildOfClass("PlayerGui")
+    end)
 
-        if childrenSuccess and children then
-            for _, child in ipairs(children) do
-                if isBlockedName(child.Name) then
-                    return true
-                end
-            end
+    if playerSuccess and playerGui then
+        table.insert(roots, playerGui)
+    end
+
+    for _, root in ipairs(roots) do
+        if scanGui(root, 1, { count = 0 }) then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function scanTable(value, depth, state)
+    if depth > 2 or state.count > 800 then
+        return false
+    end
+
+    for name, child in pairs(value) do
+        state.count = state.count + 1
+
+        if state.count > 800 then
+            return false
+        end
+
+        if isBlockedName(name) then
+            return true
+        end
+
+        if type(child) == "table" and scanTable(child, depth + 1, state) then
+            return true
         end
     end
 
@@ -73,16 +143,10 @@ local function checkGlobals()
         return false
     end
 
-    for name in pairs(environment) do
-        if isBlockedName(name) then
-            return true
-        end
-    end
-
-    return false
+    return scanTable(environment, 1, { count = 0 })
 end
 
-local function checkHook()
+local function checkFunctions()
     local checkClosure = islclosure or is_l_closure
     if not checkClosure then
         return false
@@ -107,6 +171,10 @@ local function checkHook()
     addFunction(loadstring)
     addFunction(request)
     addFunction(http_request)
+    addFunction(decompile)
+    addFunction(getscriptbytecode)
+    addFunction(dumpstring)
+    addFunction(saveinstance)
 
     if syn then
         addFunction(syn.request)
@@ -134,21 +202,68 @@ local function checkHook()
 end
 
 local function isBlocked()
-    return checkGui() or checkGlobals() or checkHook()
+    return checkGui() or checkGlobals() or checkFunctions()
 end
 
-local function fetchMain()
-    local headers = {
-        ["X-Loader-Stage"] = STAGE_TOKEN
-    }
+local function getClientInfo()
+    local success, info = pcall(function()
+        local players = game:GetService("Players")
+        local player = players and players.LocalPlayer
 
+        if not player then
+            return nil
+        end
+
+        local placeId = tonumber(game.PlaceId) or 0
+        local userId = tonumber(player.UserId) or 0
+        local jobId = tostring(game.JobId or "")
+
+        if placeId <= 0 or userId <= 0 then
+            return nil
+        end
+
+        if #jobId < 8 then
+            jobId = "no-job-id"
+        end
+
+        return {
+            PlaceId = placeId,
+            UserId = userId,
+            JobId = jobId
+        }
+    end)
+
+    if success then
+        return info
+    end
+
+    return nil
+end
+
+local function buildHeaders(clientInfo)
+    local nonce = tostring(math.random(100000000, 999999999))
+        .. tostring(math.floor((tick and tick() or os.time()) * 1000))
+
+    return {
+        ["X-Loader-Stage"] = STAGE_TOKEN,
+        ["X-Client-Place"] = tostring(clientInfo.PlaceId),
+        ["X-Client-User"] = tostring(clientInfo.UserId),
+        ["X-Client-Job"] = clientInfo.JobId,
+        ["X-Stage-Time"] = tostring(os.time()),
+        ["X-Stage-Nonce"] = nonce
+    }
+end
+
+local function fetchMain(clientInfo)
+    local headers = buildHeaders(clientInfo)
     local requestFunction = request or http_request or (syn and syn.request) or (http and http.request)
 
     if requestFunction then
         local success, response = pcall(requestFunction, {
             Url = MAIN_URL,
-            Method = "GET",
-            Headers = headers
+            Method = "POST",
+            Headers = headers,
+            Body = "stage=1"
         })
 
         if success and response and response.Body and response.Body ~= "Not found" then
@@ -170,26 +285,33 @@ local function fetchMain()
 end
 
 if isBlocked() then
-    warn("Pemeriksaan awal tidak lolos. Proses dihentikan, masuk ulang lalu coba lagi.")
+    warn("nice try dumpling LMAO")
     return
 end
 
-local mainSource = fetchMain()
+local clientInfo = getClientInfo()
+
+if not clientInfo then
+    warn("nice try dumpling LMAO")
+    return
+end
+
+local mainSource = fetchMain(clientInfo)
 
 if not mainSource then
-    warn("Tahap utama gagal diambil.")
+    warn("Failed to load the main stage.")
     return
 end
 
 if isBlocked() then
-    warn("Pemeriksaan awal tidak lolos. Proses dihentikan, masuk ulang lalu coba lagi.")
+    warn("nice try dumpling LMAO")
     return
 end
 
 local chunk = loadstring(mainSource)
 
 if not chunk then
-    warn("Tahap utama gagal dijalankan.")
+    warn("Failed to run the main stage.")
     return
 end
 
