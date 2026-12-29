@@ -26,45 +26,11 @@ local function isBlockedName(name)
         "script" .. "dumper",
         "source" .. "dumper",
         "dark" .. "dex",
-        "dex" .. "explorer",
-        "save" .. "instance",
-        "decompile" .. "gui"
+        "dex" .. "explorer"
     }
 
     for _, blockedName in ipairs(names) do
         if string.find(normalized, blockedName, 1, true) then
-            return true
-        end
-    end
-
-    return false
-end
-
-local function scanGui(root, depth, state)
-    if depth > 4 or state.count > 600 then
-        return false
-    end
-
-    local success, children = pcall(function()
-        return root:GetChildren()
-    end)
-
-    if not success or not children then
-        return false
-    end
-
-    for _, child in ipairs(children) do
-        state.count = state.count + 1
-
-        if state.count > 600 then
-            return false
-        end
-
-        if isBlockedName(child.Name) then
-            return true
-        end
-
-        if scanGui(child, depth + 1, state) then
             return true
         end
     end
@@ -82,51 +48,25 @@ local function checkGui()
         end
     end
 
-    local coreSuccess, coreGui = pcall(function()
+    local success, coreGui = pcall(function()
         return game:GetService("CoreGui")
     end)
 
-    if coreSuccess and coreGui then
+    if success and coreGui then
         table.insert(roots, coreGui)
     end
 
-    local playerSuccess, playerGui = pcall(function()
-        local players = game:GetService("Players")
-        local player = players and players.LocalPlayer
-        return player and player:FindFirstChildOfClass("PlayerGui")
-    end)
-
-    if playerSuccess and playerGui then
-        table.insert(roots, playerGui)
-    end
-
     for _, root in ipairs(roots) do
-        if scanGui(root, 1, { count = 0 }) then
-            return true
-        end
-    end
+        local childrenSuccess, children = pcall(function()
+            return root:GetChildren()
+        end)
 
-    return false
-end
-
-local function scanTable(value, depth, state)
-    if depth > 2 or state.count > 800 then
-        return false
-    end
-
-    for name, child in pairs(value) do
-        state.count = state.count + 1
-
-        if state.count > 800 then
-            return false
-        end
-
-        if isBlockedName(name) then
-            return true
-        end
-
-        if type(child) == "table" and scanTable(child, depth + 1, state) then
-            return true
+        if childrenSuccess and children then
+            for _, child in ipairs(children) do
+                if isBlockedName(child.Name) then
+                    return true
+                end
+            end
         end
     end
 
@@ -143,7 +83,13 @@ local function checkGlobals()
         return false
     end
 
-    return scanTable(environment, 1, { count = 0 })
+    for name in pairs(environment) do
+        if isBlockedName(name) then
+            return true
+        end
+    end
+
+    return false
 end
 
 local function checkFunctions()
@@ -171,10 +117,6 @@ local function checkFunctions()
     addFunction(loadstring)
     addFunction(request)
     addFunction(http_request)
-    addFunction(decompile)
-    addFunction(getscriptbytecode)
-    addFunction(dumpstring)
-    addFunction(saveinstance)
 
     if syn then
         addFunction(syn.request)
