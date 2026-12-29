@@ -147,57 +147,11 @@ local function isBlocked()
     return checkGui() or checkGlobals() or checkFunctions()
 end
 
-local function getClientInfo()
-    local success, info = pcall(function()
-        local players = game:GetService("Players")
-        local player = players and players.LocalPlayer
-
-        if not player then
-            return nil
-        end
-
-        local placeId = tonumber(game.PlaceId) or 0
-        local userId = tonumber(player.UserId) or 0
-        local jobId = tostring(game.JobId or "")
-
-        if placeId <= 0 or userId <= 0 then
-            return nil
-        end
-
-        if #jobId < 8 then
-            jobId = "no-job-id"
-        end
-
-        return {
-            PlaceId = placeId,
-            UserId = userId,
-            JobId = jobId
-        }
-    end)
-
-    if success then
-        return info
-    end
-
-    return nil
-end
-
-local function buildHeaders(clientInfo)
-    local nonce = tostring(math.random(100000000, 999999999))
-        .. tostring(math.floor((tick and tick() or os.time()) * 1000))
-
-    return {
-        ["X-Loader-Stage"] = STAGE_TOKEN,
-        ["X-Client-Place"] = tostring(clientInfo.PlaceId),
-        ["X-Client-User"] = tostring(clientInfo.UserId),
-        ["X-Client-Job"] = clientInfo.JobId,
-        ["X-Stage-Time"] = tostring(os.time()),
-        ["X-Stage-Nonce"] = nonce
+local function fetchMain()
+    local headers = {
+        ["X-Loader-Stage"] = STAGE_TOKEN
     }
-end
 
-local function fetchMain(clientInfo)
-    local headers = buildHeaders(clientInfo)
     local requestFunction = request or http_request or (syn and syn.request) or (http and http.request)
 
     if requestFunction then
@@ -231,14 +185,7 @@ if isBlocked() then
     return
 end
 
-local clientInfo = getClientInfo()
-
-if not clientInfo then
-    warn("nice try dumpling LMAO")
-    return
-end
-
-local mainSource = fetchMain(clientInfo)
+local mainSource = fetchMain()
 
 if not mainSource then
     warn("Failed to load the main stage.")
