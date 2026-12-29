@@ -147,37 +147,90 @@ local function isBlocked()
     return checkGui() or checkGlobals() or checkFunctions()
 end
 
+local function isValidBody(body)
+    if type(body) ~= "string" or body == "" then
+        return false
+    end
+
+    local lowered = string.lower(body)
+
+    if string.sub(lowered, 1, 9) == "not found" then
+        return false
+    end
+
+    if string.sub(lowered, 1, 18) == "method not allowed" then
+        return false
+    end
+
+    if string.sub(lowered, 1, 9) == "<!doctype" then
+        return false
+    end
+
+    if string.sub(lowered, 1, 5) == "<html" then
+        return false
+    end
+
+    return true
+end
+
 local function fetchMain()
     local headers = {
         ["X-Loader-Stage"] = STAGE_TOKEN
     }
 
+    local url = MAIN_URL
+        .. "?t=" .. tostring(os.time())
+        .. tostring(math.random(100000, 999999))
+
     local requestFunction = request or http_request or (syn and syn.request) or (http and http.request)
 
-    if requestFunction then
-        local success, response = pcall(requestFunction, {
-            Url = MAIN_URL,
-            Method = "POST",
-            Headers = headers,
-            Body = "stage=1"
-        })
-
-        if success and response and response.Body and response.Body ~= "Not found" then
-            if response.StatusCode == 200 or response.Success then
-                return response.Body
-            end
+    local function tryRequest(method)
+        if not requestFunction then
+            return nil
         end
+
+        local options = {
+            Url = url,
+            Method = method,
+            Headers = headers
+        }
+
+        if method == "POST" then
+            options.Body = "stage=1"
+        end
+
+        local success, response = pcall(requestFunction, options)
+
+        if not success or not response then
+            return nil
+        end
+
+        local statusCode = response.StatusCode or response.status_code or response.Status
+
+        if statusCode and tonumber(statusCode) ~= 200 then
+            return nil
+        end
+
+        if isValidBody(response.Body) then
+            return response.Body
+        end
+
+        return nil
     end
 
-    local success, body = pcall(function()
-        return game:HttpGet(MAIN_URL, true, headers)
-    end)
+    local function tryHttpGet()
+        local success, body = pcall(function()
+            return game:HttpGet(url, true, headers)
+        end)
 
-    if success and body and body ~= "Not found" then
-        return body
+        if success and isValidBody(body) then
+            return body
+        end
+
+        return nil
     end
 
-    return nil
+    return tryRequest("GET") or tryHttpGet() or tryRequest("POST")
 end
 
 if isBlocked() then
