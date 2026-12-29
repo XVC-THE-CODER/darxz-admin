@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Script Loader</title>
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #090909;
+  color: #f5f5f5;
+  font-family: Arial, sans-serif;
+}
+
+main {
+  width: min(520px, calc(100% - 32px));
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+
+p {
+  margin: 0 0 20px;
+  color: #a3a3a3;
+  line-height: 1.5;
+}
+
+textarea {
+  width: 100%;
+  resize: none;
+  background: #111111;
+  color: #f5f5f5;
+  border: 1px solid #262626;
+  border-radius: 8px;
+  padding: 14px;
+  font-family: Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.5;
+  outline: none;
+}
+
+textarea:focus {
+  border-color: #525252;
+}
+
+button {
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #f5f5f5;
+  color: #090909;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #d4d4d4;
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Script Loader</h1>
+<p>Copy loadstring di bawah, lalu paste di executor.</p>
+<textarea id="loadstring" rows="2" readonly></textarea>
+<button id="copy" type="button">Copy</button>
+</main>
+<script>
+const loadstring = `loadstring(game:HttpGet("${window.location.origin}/"))()`;
+const output = document.getElementById("loadstring");
+const button = document.getElementById("copy");
+
+output.value = loadstring;
+
+button.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(loadstring);
+  } catch {
+    output.select();
+    document.execCommand("copy");
+  }
+
+  button.textContent = "Copied";
+  setTimeout(() => {
+    button.textContent = "Copy";
+  }, 1500);
+});
+</script>
+</body>
+</html>
