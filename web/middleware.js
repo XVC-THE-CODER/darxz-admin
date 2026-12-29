@@ -1,24 +1,32 @@
 import { next, rewrite } from "@vercel/functions";
 
+const INTERNAL = "a4afea6908a570c57bcdeb6a6e95e1b0";
+
 export default function middleware(request) {
   const url = new URL(request.url);
   const userAgent = (request.headers.get("user-agent") || "").toLowerCase();
-  const accept = (request.headers.get("accept") || "").toLowerCase();
 
-  if (url.searchParams.get("html") === "1") {
-    return next();
+  if (url.pathname === "/main.lua") {
+    if (url.searchParams.get("internal") === INTERNAL) {
+      return next();
+    }
+
+    return new Response("Not found", {
+      status: 404,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store"
+      }
+    });
   }
 
-  const isBrowser = userAgent.includes("mozilla") && accept.includes("text/html");
-  const isRoblox = userAgent.includes("roblox");
-
-  if (url.searchParams.get("raw") === "1" || isRoblox || !isBrowser) {
-    return rewrite(new URL("/main.lua", url.origin));
+  if (userAgent.includes("roblox")) {
+    return rewrite(new URL("/main.lua?internal=" + INTERNAL, url.origin));
   }
 
   return next();
 }
 
 export const config = {
-  matcher: "/"
+  matcher: ["/", "/main.lua"]
 };
